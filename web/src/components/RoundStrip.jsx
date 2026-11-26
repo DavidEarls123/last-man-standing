@@ -23,7 +23,13 @@ export function windowStart(current, lastRound, visible = VISIBLE, lookback = LO
  * @param {number}   current    the round the competition itself is up to
  * @param {Function} stateFor   round -> { tone, marker, title, disabled }
  */
-export default function RoundStrip({ lastRound, value, current, onChange, stateFor }) {
+export default function RoundStrip({
+  lastRound, value, current, onChange, stateFor,
+  // The Pick tab needs to say which rounds are waiting on you and that the
+  // rest are optional; the Gameweek tab is only ever looking, so it does not.
+  futureLabel = 'To come',
+  showNeeded = false,
+}) {
   const trackRef = useRef(null);
   const anchor = useMemo(
     () => windowStart(current || 1, Math.max(lastRound, VISIBLE)),
@@ -46,7 +52,7 @@ export default function RoundStrip({ lastRound, value, current, onChange, stateF
     <div className="roundstrip">
       <div className="roundstrip-track" ref={trackRef} role="tablist" aria-label="Round">
         {rounds.map((round) => {
-          const { tone = 'future', marker = '', title, disabled = false } = stateFor(round) || {};
+          const { tone = 'future', marker = '', title, disabled = false, needed = false } = stateFor(round) || {};
           return (
             <button
               key={round}
@@ -56,7 +62,7 @@ export default function RoundStrip({ lastRound, value, current, onChange, stateF
               aria-selected={round === value}
               title={title}
               disabled={disabled}
-              className={`roundstrip-btn tone-${tone}${round === value ? ' selected' : ''}`}
+              className={`roundstrip-btn tone-${tone}${round === value ? ' selected' : ''}${needed ? ' needed' : ''}`}
               onClick={() => onChange(round)}
             >
               <span className="roundstrip-n">{round}</span>
@@ -69,7 +75,8 @@ export default function RoundStrip({ lastRound, value, current, onChange, stateF
         <span><i className="key-dot tone-won" />Through</span>
         <span><i className="key-dot tone-lost" />Out</span>
         <span><i className="key-dot tone-now" />This week</span>
-        <span><i className="key-dot tone-future" />To come</span>
+        <span><i className="key-dot tone-future" />{futureLabel}</span>
+        {showNeeded && <span><i className="key-dot needed" />Waiting on you</span>}
       </div>
     </div>
   );

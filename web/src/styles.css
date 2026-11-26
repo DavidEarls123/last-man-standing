@@ -1430,3 +1430,14 @@ button:focus:not(:focus-visible) { outline: none; }
 @media (max-width: 560px) {
   .rolebadge { padding: 4px 8px; font-size: 0.64rem; }
 }
+
+/* A round the competition is waiting on you for. Ringed as well as coloured,
+   and the strip's key names it, so it does not rest on colour alone. */
+.roundstrip-btn.needed {
+  box-shadow: 0 0 0 2.5px var(--brand-2), 0 0 0 4px var(--card);
+}
+.roundstrip-btn.needed .roundstrip-n { font-weight: 800; }
+.roundstrip-key .key-dot.needed {
+  background: transparent;
+  box-shadow: inset 0 0 0 2.5px var(--brand-2);
+}

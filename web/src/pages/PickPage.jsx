@@ -6,6 +6,59 @@ import { Alert, Card, Countdown, Spinner, Toast } from '../components/ui.jsx';
 import RoundStrip, { roundToneFor } from '../components/RoundStrip.jsx';
 import { formatShort } from '../lib/format.js';
 
+/** "rounds 3, 4 and 5" — a list a person would say out loud. */
+const listRounds = (rounds) => (rounds.length === 1
+  ? `round ${rounds[0]}`
+  : `rounds ${rounds.slice(0, -1).join(', ')} and ${rounds[rounds.length - 1]}`);
+
+/**
+ * What is actually waiting on you, in one line, above everything else.
+ *
+ * Ten round buttons read as ten jobs. In the normal weekly game exactly one of
+ * them is owed and the rest are a convenience, so this says which — and when a
+ * league does open with a block of picks, it says that instead, because then
+ * they really are all due.
+ */
+function TodoBanner({ needed, reselect, owedOpening, openingPicks, current, onGo }) {
+  if (reselect.length > 0) {
+    const [first] = reselect;
+    return (
+      <Alert tone="warn">
+        <strong>Pick again for round {first.round}.</strong> {first.team}&rsquo;s game is off, so that
+        pick no longer counts.
+      </Alert>
+    );
+  }
+
+  if (owedOpening.length > 0) {
+    return (
+      <Alert tone="warn">
+        <strong>This league opens with {openingPicks} picks, all due before the first kick off.</strong>
+        {' '}You still owe {listRounds(owedOpening)}. These ones are final once saved.
+      </Alert>
+    );
+  }
+
+  if (needed.length > 0) {
+    return (
+      <Alert tone="warn">
+        <strong>You need one pick: round {needed[0]}.</strong> That is all — every round after it is
+        optional, and you can come back each week instead.{' '}
+        <button className="btn-ghost btn-sm" type="button" onClick={() => onGo(needed[0])}>
+          Go to round {needed[0]}
+        </button>
+      </Alert>
+    );
+  }
+
+  return (
+    <Alert tone="ok">
+      <strong>You are set for round {current}.</strong> Nothing else is needed — picking further
+      ahead is optional, and you can change it any time before that gameweek kicks off.
+    </Alert>
+  );
+}
+
 export default function PickPage() {
   const league = useLeague();
   const navigate = useNavigate();
@@ -33,6 +86,17 @@ export default function PickPage() {
   const [toast, setToast] = useState('');
   const [busy, setBusy] = useState(false);
 
+  // The whole point of this screen: which rounds are waiting on you. Anything
+  // else in the strip is either history or optional, and players read ten
+  // buttons as ten jobs unless told otherwise.
+  const neededRounds = useMemo(() => [...new Set([
+    ...reselect.map((item) => item.round),
+    ...owedOpening,
+    ...(openSet.has(current) && !picks.some((pick) => pick.round === current) ? [current] : []),
+  ])].sort((a, b) => a - b),
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  [JSON.stringify(reselect), JSON.stringify(owedOpening), JSON.stringify(picks), current, openSet]);
+
   const existing = picks.find((pick) => pick.round === round);
   const reselecting = reselect.find((item) => item.round === round);
   const locked = Boolean(existing?.locked) && !reselecting;
@@ -51,6 +115,7 @@ export default function PickPage() {
       const marker = needsReselect ? '↺' : pick ? (pick.locked ? '🔒' : '✓') : '';
       return {
         ...base,
+        needed: neededRounds.includes(option),
         marker: marker || base.marker,
         title: needsReselect
           ? `Round ${option} — pick again`
@@ -118,12 +183,19 @@ export default function PickPage() {
       <div>
         <h1>Make your pick</h1>
         <p className="muted small" style={{ marginTop: 4 }}>
-          {owedOpening.length > 0
-            ? `This league starts with ${info.openingPicks} picks, all due before the first kick off — and once made they are final.`
-            : 'One pick per round, never the same club twice in a cycle. Pick as far ahead as you like.'}
-          {' '}The deadline is the first kick off of the gameweek, the same for everyone.
+          One pick per round. The deadline is the first kick off of the gameweek, the same
+          for everyone.
         </p>
       </div>
+
+      <TodoBanner
+        needed={neededRounds}
+        reselect={reselect}
+        owedOpening={owedOpening}
+        openingPicks={info.openingPicks}
+        current={current}
+        onGo={setRound}
+      />
 
       <RoundStrip
         lastRound={lastRound}
@@ -131,12 +203,11 @@ export default function PickPage() {
         current={current}
         onChange={setRound}
         stateFor={stateFor}
+        futureLabel="Optional"
+        showNeeded={neededRounds.length > 0}
       />
       <p className="tiny dim" style={{ margin: '-4px 0 0' }}>
-        {owedOpening.length > 0
-          ? `Rounds 1 to ${info.openingPicks} are due before the competition starts and cannot be changed once saved. Anything after that is optional and stays changeable until its gameweek kicks off.`
-          : 'Only the round coming up needs a pick. Anything further ahead is optional, and stays changeable until its gameweek kicks off.'}
-        {' '}A club you use in any round is gone until all {info.teamCount} have been used,
+        A club you use in any round is gone until all {info.teamCount} have been used,
         whichever order you pick them in. Scroll the strip to look further back or further ahead.
       </p>
 
