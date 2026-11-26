@@ -1441,3 +1441,8 @@ button:focus:not(:focus-visible) { outline: none; }
   background: transparent;
   box-shadow: inset 0 0 0 2.5px var(--brand-2);
 }
+
+/* A checkbox and its words on one line, with the whole row clickable. */
+.check-row { cursor: pointer; font-size: 0.9rem; font-weight: 600; color: var(--ink); }
+.check-row input { width: auto; flex: none; margin: 0; }
+.field-label { font-size: 0.8rem; font-weight: 650; color: var(--ink-soft); padding: 0; }

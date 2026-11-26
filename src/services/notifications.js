@@ -62,6 +62,30 @@ function enqueue({ user, league, kind, dedupeKey, subject, body, scheduledFor, s
  * Queue deadline reminders for every league with an upcoming round. Runs on a
  * timer; the dedupe key keeps repeat runs idempotent.
  */
+/**
+ * The offsets this league actually uses: its own if it has set them, the
+ * platform's otherwise. A pub league and a club league want different amounts
+ * of nagging, and the person who knows which is the one running it.
+ */
+export function reminderPlanFor(league, settings = notificationSettings()) {
+  let own = null;
+  if (league.reminder_offsets) {
+    try {
+      const parsed = JSON.parse(league.reminder_offsets);
+      if (Array.isArray(parsed)) own = parsed.filter((value) => Number.isFinite(value) && value > 0);
+    } catch { own = null; }
+  }
+  return {
+    offsets: own ?? settings.reminderOffsetsMinutes,
+    // `final_call_offset` of 0 is a deliberate "no final call", which is a
+    // different thing from NULL meaning "ask the platform".
+    finalCall: league.final_call_offset === null || league.final_call_offset === undefined
+      ? settings.finalCallOffsetMinutes
+      : (league.final_call_offset || null),
+    custom: own !== null || (league.final_call_offset !== null && league.final_call_offset !== undefined),
+  };
+}
+
 export function queueDeadlineReminders() {
   const settings = notificationSettings();
   if (!settings.enabled) return 0;
@@ -76,13 +100,14 @@ export function queueDeadlineReminders() {
     const roundInfo = context.roundInfo(round);
     const deadlineMs = new Date(roundInfo.deadline).getTime();
 
-    const offsets = [...settings.reminderOffsetsMinutes];
-    if (settings.finalCallOffsetMinutes) offsets.push(settings.finalCallOffsetMinutes);
+    const plan = reminderPlanFor(league, settings);
+    const offsets = [...plan.offsets];
+    if (plan.finalCall) offsets.push(plan.finalCall);
 
     for (const offset of new Set(offsets)) {
       const sendAt = deadlineMs - offset * 60_000;
       if (sendAt < Date.now() - 30 * 60_000) continue; // too late to be useful
-      const finalCall = offset === settings.finalCallOffsetMinutes;
+      const finalCall = offset === plan.finalCall;
 
       const entries = all(
         `SELECT e.*, u.id AS uid, u.email, u.phone, u.display_name, u.notify_email, u.notify_sms
@@ -130,7 +155,10 @@ export function queueDeadlineReminders() {
         queued += enqueue({
           user: { id: entry.uid, email: entry.email, phone: entry.phone, notify_email: entry.notify_email, notify_sms: entry.notify_sms },
           league,
-          kind: 'deadline_reminder',
+          // A final call is its own kind: it goes to everybody rather than
+          // only to those who have not picked, and the announcements log
+          // should be able to tell the two apart.
+          kind: finalCall ? 'final_call' : 'deadline_reminder',
           dedupeKey: `reminder:${league.id}:${round}:${entry.uid}:${offset}`,
           subject,
           body,
@@ -365,7 +393,11 @@ async function sendSms(to, body) {
  * or goes out — so check it still applies before it goes anywhere.
  */
 function isStale(notification) {
-  if (notification.kind !== 'deadline_reminder' || !notification.meta) return false;
+  // Both kinds: a final call to somebody already knocked out is as pointless
+  // as a reminder to somebody who has picked.
+  if (!['deadline_reminder', 'final_call'].includes(notification.kind) || !notification.meta) {
+    return false;
+  }
   let meta;
   try {
     meta = JSON.parse(notification.meta);

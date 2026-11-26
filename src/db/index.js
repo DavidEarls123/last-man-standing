@@ -43,6 +43,11 @@ ensureColumn('leagues', 'launched_by', 'INTEGER');
 // Per league, not per person: an admin handed a second league is walked
 // through that one too, because the setup is what they have not done yet.
 ensureColumn('leagues', 'admin_guide_seen_at', 'TEXT');
+// When this league nags its own players. NULL means "whatever the platform
+// says", so a league that never touches this follows the default for good
+// rather than freezing a copy of it at the moment it was created.
+ensureColumn('leagues', 'reminder_offsets', 'TEXT');
+ensureColumn('leagues', 'final_call_offset', 'INTEGER');
 // Leagues that predate the launch step are already out in the world: anyone has
 // joined, or the admin locked the setup. Treat those as launched so they keep
 // working rather than locking their own entrants out.

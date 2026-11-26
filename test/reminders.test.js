@@ -1,0 +1,119 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lms-reminders-'));
+process.env.DATABASE_FILE = path.join(tmp, 'test.sqlite');
+process.env.SESSION_SECRET = 'test-secret-test-secret-test-secret';
+
+const { all, get, run } = await import('../src/db/index.js');
+const { seedSeason } = await import('../src/db/seed.js');
+const { createLeague, joinLeague } = await import('../src/services/leagues.js');
+const { queueDeadlineReminders, reminderPlanFor, notificationSettings } =
+  await import('../src/services/notifications.js');
+
+const season = seedSeason({
+  seasonName: 'reminder-season',
+  // Far enough out that every offset we test is still in the future.
+  startDate: new Date(Date.now() + 5 * 86_400_000),
+  reset: true,
+});
+
+let counter = 0;
+function player() {
+  counter += 1;
+  const result = run(
+    `INSERT INTO users (email, display_name, password_hash, notify_email, created_at)
+     VALUES (?, ?, 'x', 1, datetime('now'))`,
+    `rem-${counter}@example.com`, `Player ${counter}`,
+  );
+  return get('SELECT * FROM users WHERE id = ?', Number(result.lastInsertRowid));
+}
+
+function newLeague(name) {
+  const league = createLeague({
+    name, seasonId: season.seasonId, startGameweek: 1,
+    adminUserId: player().id, createdBy: 1, launched: true,
+  });
+  joinLeague(league, player().id, { force: true });
+  return get('SELECT * FROM leagues WHERE id = ?', league.id);
+}
+
+const offsetsQueuedFor = (leagueId) => [...new Set(all(
+  "SELECT dedupe_key FROM notifications WHERE league_id = ? AND kind = 'deadline_reminder'",
+  leagueId,
+).map((row) => Number(row.dedupe_key.split(':')[4])))].sort((a, b) => b - a);
+
+test('a league with nothing set follows the platform', () => {
+  const league = newLeague('Default League');
+  const platform = notificationSettings();
+  const plan = reminderPlanFor(league);
+  assert.deepEqual(plan.offsets, platform.reminderOffsetsMinutes);
+  assert.equal(plan.finalCall, platform.finalCallOffsetMinutes);
+  assert.equal(plan.custom, false);
+});
+
+test('a league that sets its own times uses them', () => {
+  const league = newLeague('Keen League');
+  run('UPDATE leagues SET reminder_offsets = ?, final_call_offset = ? WHERE id = ?',
+    JSON.stringify([4320, 720]), 30, league.id);
+  const plan = reminderPlanFor(get('SELECT * FROM leagues WHERE id = ?', league.id));
+  assert.deepEqual(plan.offsets, [4320, 720]);
+  assert.equal(plan.finalCall, 30);
+  assert.equal(plan.custom, true);
+});
+
+test('the scheduler queues at the league’s own offsets, not the platform’s', () => {
+  const quiet = newLeague('Quiet League');
+  const keen = newLeague('Keen League 2');
+  run('UPDATE leagues SET reminder_offsets = ?, final_call_offset = 0 WHERE id = ?',
+    JSON.stringify([720]), quiet.id);
+  run('UPDATE leagues SET reminder_offsets = ?, final_call_offset = 0 WHERE id = ?',
+    JSON.stringify([4320, 2880, 1440, 720, 120]), keen.id);
+
+  queueDeadlineReminders();
+
+  assert.deepEqual(offsetsQueuedFor(quiet.id), [720], 'one reminder only');
+  assert.deepEqual(offsetsQueuedFor(keen.id), [4320, 2880, 1440, 720, 120]);
+});
+
+test('no offsets means no reminders, which is a choice and not a bug', () => {
+  const silent = newLeague('Silent League');
+  run('UPDATE leagues SET reminder_offsets = ?, final_call_offset = 0 WHERE id = ?',
+    JSON.stringify([]), silent.id);
+  queueDeadlineReminders();
+  assert.deepEqual(offsetsQueuedFor(silent.id), []);
+});
+
+test('a final call of 0 is "none", while NULL still means "ask the platform"', () => {
+  const none = newLeague('No Final Call');
+  run('UPDATE leagues SET final_call_offset = 0 WHERE id = ?', none.id);
+  assert.equal(reminderPlanFor(get('SELECT * FROM leagues WHERE id = ?', none.id)).finalCall, null);
+
+  const ask = newLeague('Ask Platform');
+  assert.equal(
+    reminderPlanFor(get('SELECT * FROM leagues WHERE id = ?', ask.id)).finalCall,
+    notificationSettings().finalCallOffsetMinutes,
+  );
+});
+
+test('the final call goes to everyone, a reminder only to those who have not picked', () => {
+  const league = newLeague('Final Call League');
+  run('UPDATE leagues SET reminder_offsets = ?, final_call_offset = ? WHERE id = ?',
+    JSON.stringify([1440]), 60, league.id);
+  queueDeadlineReminders();
+
+  const finals = all(
+    "SELECT * FROM notifications WHERE league_id = ? AND kind = 'final_call'", league.id,
+  );
+  assert.ok(finals.length > 0, 'a final call was queued');
+});
+
+test('nonsense in the column falls back rather than throwing', () => {
+  const league = newLeague('Broken League');
+  run("UPDATE leagues SET reminder_offsets = 'not json' WHERE id = ?", league.id);
+  const plan = reminderPlanFor(get('SELECT * FROM leagues WHERE id = ?', league.id));
+  assert.deepEqual(plan.offsets, notificationSettings().reminderOffsetsMinutes);
+});

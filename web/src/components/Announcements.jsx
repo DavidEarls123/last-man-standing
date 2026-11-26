@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { api } from '../api.js';
 import { Alert, Card, Empty, Spinner, useAsync } from './ui.jsx';
 import { formatShort } from '../lib/format.js';
+import ReminderTiming from './ReminderTiming.jsx';
 
 /**
  * Everything this league has said to its players, in one place.
@@ -57,6 +58,7 @@ export default function Announcements({ leagueId, league, setToast }) {
   }
 
   return (
+    <div className="stack">
     <Card title="Announcements">
       {league.smsEnabled === false && (
         <Alert tone="info">
@@ -182,5 +184,13 @@ export default function Announcements({ leagueId, league, setToast }) {
         </p>
       </div>
     </Card>
+
+    <ReminderTiming
+      leagueId={leagueId}
+      reminders={league.reminders}
+      setToast={setToast}
+      onSaved={reload}
+    />
+    </div>
   );
 }

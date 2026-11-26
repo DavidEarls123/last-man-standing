@@ -22,7 +22,7 @@ import {
 import { LEAGUE_ICONS, isLeagueIcon } from '../domain/leagueIcons.js';
 import { addClient } from '../services/live.js';
 import { verifyLeague } from '../services/verification.js';
-import { queueDirect } from '../services/notifications.js';
+import { queueDirect, queueDeadlineReminders, reminderPlanFor } from '../services/notifications.js';
 import { leagueOutbox } from '../services/outbox.js';
 import {
   changeRequestsFor, requestChange, resolveOpenRequestsFor,
@@ -49,6 +49,7 @@ const summarise = (league, context, entry, role) => ({
   launchedAt: league.launched_at,
   // Only the admin is ever shown the setup walkthrough, so only they need it.
   adminGuideSeen: Boolean(league.admin_guide_seen_at),
+  reminders: reminderPlanFor(league),
   status: league.status,
   startGameweek: league.start_gameweek,
   openingPicks: league.opening_picks,
@@ -583,6 +584,45 @@ leaguesRouter.post('/:leagueId/lock', requireLeagueAdmin, wrap(async (req, res) 
   audit(req.user.id, 'league.launched', 'league', req.league.id, null);
   const updated = get('SELECT * FROM leagues WHERE id = ?', req.league.id);
   res.json({ ok: true, lockedAt, launchedAt: updated.launched_at, joinCode: updated.join_code });
+}));
+
+/**
+ * When this league nags its players.
+ *
+ * Deliberately not part of the setup that freezes at launch: how often you
+ * remind people is housekeeping, not a rule of the competition, and an admin
+ * finding their players need more warning in week three should not have to ask
+ * anybody. Sending nothing at all stays the platform admin's call.
+ */
+leaguesRouter.patch('/:leagueId/reminders', requireLeagueAdmin, wrap(async (req, res) => {
+  const body = parse(z.object({
+    // null on either means "follow the platform default from now on".
+    offsets: z.array(z.number().int().min(5).max(20_160)).max(6).nullable().optional(),
+    finalCallOffset: z.number().int().min(0).max(1440).nullable().optional(),
+  }), req.body);
+
+  if (body.offsets !== undefined) {
+    run('UPDATE leagues SET reminder_offsets = ? WHERE id = ?',
+      body.offsets === null ? null : JSON.stringify([...new Set(body.offsets)].sort((a, b) => b - a)),
+      req.league.id);
+  }
+  if (body.finalCallOffset !== undefined) {
+    run('UPDATE leagues SET final_call_offset = ? WHERE id = ?', body.finalCallOffset, req.league.id);
+  }
+  audit(req.user.id, 'league.reminders_set', 'league', req.league.id, body);
+
+  // Reminders already queued for the round in play were planned to the old
+  // times. Drop the ones that have not gone yet and let the scheduler replan,
+  // or a change made today would not be felt until next week.
+  run(
+    `DELETE FROM notifications
+      WHERE league_id = ? AND status = 'queued' AND kind IN ('deadline_reminder', 'final_call')`,
+    req.league.id,
+  );
+  queueDeadlineReminders();
+
+  const updated = get('SELECT * FROM leagues WHERE id = ?', req.league.id);
+  res.json({ reminders: reminderPlanFor(updated) });
 }));
 
 /** The setup walkthrough has been read. Said once, remembered for good. */
