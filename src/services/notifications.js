@@ -6,8 +6,9 @@ import { outstandingOpeningRounds } from '../domain/rules.js';
 
 export const NOTIFICATION_DEFAULTS = Object.freeze({
   enabled: true,
-  // How long before a deadline to nudge entrants who have not picked yet.
-  reminderOffsetsMinutes: [2880, 1440, 120],
+  // When to nudge entrants who have not picked yet. One reminder: more than
+  // that and people stop reading them.
+  reminderOffsetsMinutes: [1440],
   // Also nudge everyone (not just non-pickers) at this offset. null disables.
   finalCallOffsetMinutes: 60,
   resultNotices: true,
@@ -75,8 +76,13 @@ export function reminderPlanFor(league, settings = notificationSettings()) {
       if (Array.isArray(parsed)) own = parsed.filter((value) => Number.isFinite(value) && value > 0);
     } catch { own = null; }
   }
+  // One reminder, whatever is stored. Enforced here rather than only in the
+  // forms, so an older setting from when several were allowed — or anything
+  // written straight to the database — cannot quietly send three.
+  const chosen = (own ?? settings.reminderOffsetsMinutes)
+    .slice().sort((a, b) => b - a).slice(0, 1);
   return {
-    offsets: own ?? settings.reminderOffsetsMinutes,
+    offsets: chosen,
     // `final_call_offset` of 0 is a deliberate "no final call", which is a
     // different thing from NULL meaning "ask the platform".
     finalCall: league.final_call_offset === null || league.final_call_offset === undefined

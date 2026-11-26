@@ -16,6 +16,7 @@ const CHOICES = [
   [1440, 'The day before'],
   [720, '12 hours before'],
   [120, '2 hours before'],
+  [0, 'No reminder'],
 ];
 
 const FINAL_CALLS = [
@@ -25,23 +26,17 @@ const FINAL_CALLS = [
 ];
 
 export default function ReminderTiming({ leagueId, reminders, onSaved, setToast }) {
-  const [offsets, setOffsets] = useState(() => new Set(reminders?.offsets ?? []));
+  const [offset, setOffset] = useState(reminders?.offsets?.[0] ?? 0);
   const [finalCall, setFinalCall] = useState(reminders?.finalCall ?? 0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-
-  const toggle = (minutes) => {
-    const next = new Set(offsets);
-    if (next.has(minutes)) next.delete(minutes); else next.add(minutes);
-    setOffsets(next);
-  };
 
   async function save(payload) {
     setBusy(true);
     setError('');
     try {
       const result = await api.patch(`/api/leagues/${leagueId}/reminders`, payload);
-      setOffsets(new Set(result.reminders.offsets));
+      setOffset(result.reminders.offsets[0] ?? 0);
       setFinalCall(result.reminders.finalCall ?? 0);
       setToast?.('Reminder times saved');
       onSaved?.();
@@ -59,21 +54,20 @@ export default function ReminderTiming({ leagueId, reminders, onSaved, setToast 
         not picked; the final call goes to everybody.
       </p>
 
-      <fieldset className="stack" style={{ border: 0, padding: 0, margin: 0, gap: 8 }}>
-        <legend className="field-label">Remind players who have not picked</legend>
-        {CHOICES.map(([minutes, label]) => (
-          <label key={minutes} className="row-tight check-row">
-            <input type="checkbox" checked={offsets.has(minutes)} onChange={() => toggle(minutes)} />
-            <span>{label}</span>
-          </label>
-        ))}
-        {offsets.size === 0 && (
-          <Alert tone="warn">
-            Nobody will be reminded at all. The final call below, if you keep one, is the only
-            warning they will get.
-          </Alert>
-        )}
-      </fieldset>
+      <label className="field">
+        Remind players who have not picked
+        <select value={offset} onChange={(event) => setOffset(Number(event.target.value))}>
+          {CHOICES.map(([minutes, label]) => (
+            <option key={minutes} value={minutes}>{label}</option>
+          ))}
+        </select>
+      </label>
+
+      {offset === 0 && finalCall === 0 && (
+        <Alert tone="warn">
+          Nothing will be sent before a deadline. Anybody who forgets gets no warning at all.
+        </Alert>
+      )}
 
       <label className="field" style={{ marginTop: 14 }}>
         Final call, to everyone
@@ -91,7 +85,7 @@ export default function ReminderTiming({ leagueId, reminders, onSaved, setToast 
           className="btn-primary grow"
           type="button"
           disabled={busy}
-          onClick={() => save({ offsets: [...offsets], finalCallOffset: finalCall })}
+          onClick={() => save({ offsets: offset ? [offset] : [], finalCallOffset: finalCall })}
         >{busy ? 'Saving…' : 'Save reminder times'}</button>
         <button
           className="btn-ghost"

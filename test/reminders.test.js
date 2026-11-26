@@ -55,28 +55,39 @@ test('a league with nothing set follows the platform', () => {
   assert.equal(plan.custom, false);
 });
 
-test('a league that sets its own times uses them', () => {
+test('a league that sets its own time uses it', () => {
   const league = newLeague('Keen League');
   run('UPDATE leagues SET reminder_offsets = ?, final_call_offset = ? WHERE id = ?',
-    JSON.stringify([4320, 720]), 30, league.id);
+    JSON.stringify([720]), 30, league.id);
   const plan = reminderPlanFor(get('SELECT * FROM leagues WHERE id = ?', league.id));
-  assert.deepEqual(plan.offsets, [4320, 720]);
+  assert.deepEqual(plan.offsets, [720]);
   assert.equal(plan.finalCall, 30);
   assert.equal(plan.custom, true);
 });
 
-test('the scheduler queues at the league’s own offsets, not the platform’s', () => {
-  const quiet = newLeague('Quiet League');
-  const keen = newLeague('Keen League 2');
+test('several stored offsets still come out as one reminder', () => {
+  const league = newLeague('Legacy League');
+  run('UPDATE leagues SET reminder_offsets = ? WHERE id = ?',
+    JSON.stringify([4320, 1440, 120]), league.id);
+  assert.deepEqual(
+    reminderPlanFor(get('SELECT * FROM leagues WHERE id = ?', league.id)).offsets,
+    [4320],
+    'the earliest warning survives, the rest are dropped',
+  );
+});
+
+test('the scheduler queues at the league’s own time, not the platform’s', () => {
+  const late = newLeague('Late League');
+  const early = newLeague('Early League');
   run('UPDATE leagues SET reminder_offsets = ?, final_call_offset = 0 WHERE id = ?',
-    JSON.stringify([720]), quiet.id);
+    JSON.stringify([120]), late.id);
   run('UPDATE leagues SET reminder_offsets = ?, final_call_offset = 0 WHERE id = ?',
-    JSON.stringify([4320, 2880, 1440, 720, 120]), keen.id);
+    JSON.stringify([4320]), early.id);
 
   queueDeadlineReminders();
 
-  assert.deepEqual(offsetsQueuedFor(quiet.id), [720], 'one reminder only');
-  assert.deepEqual(offsetsQueuedFor(keen.id), [4320, 2880, 1440, 720, 120]);
+  assert.deepEqual(offsetsQueuedFor(late.id), [120]);
+  assert.deepEqual(offsetsQueuedFor(early.id), [4320]);
 });
 
 test('no offsets means no reminders, which is a choice and not a bug', () => {

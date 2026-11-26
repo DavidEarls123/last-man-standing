@@ -230,8 +230,9 @@ Automatic messages are timed per league, under **Manage → Announcements → Wh
 reminders go out**. A league that sets nothing follows the platform defaults
 and keeps following them, including later changes — it does not freeze a copy
 at the moment it was created. Reminders go to whoever has not picked; the final
-call goes to everybody. Saving replans the round already in play, so a change
-made today is felt this week.
+call goes to everybody — one of each, because a player who gets three
+reminders a week stops reading them. Saving replans the round already in play,
+so a change made today is felt this week.
 
 Timing is deliberately outside the setup that locks at launch: how much a group
 wants to be nagged is housekeeping, not a rule of the competition. Switching

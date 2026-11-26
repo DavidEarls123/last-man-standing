@@ -623,6 +623,21 @@ function ChecksSection() {
   );
 }
 
+const REMINDER_CHOICES = [
+  [4320, '3 days before'],
+  [2880, '2 days before'],
+  [1440, 'The day before'],
+  [720, '12 hours before'],
+  [120, '2 hours before'],
+  [0, 'No reminder'],
+];
+
+const FINAL_CALL_CHOICES = [
+  [60, '1 hour before'],
+  [30, '30 minutes before'],
+  [0, 'No final call'],
+];
+
 function NotificationsSection({ setToast, setError }) {
   const { data, loading, reload } = useAsync(() => api.get('/api/admin/settings'));
   const [draft, setDraft] = useState(null);
@@ -651,32 +666,37 @@ function NotificationsSection({ setToast, setError }) {
     <div className="stack">
       <Card title="When players are reminded">
         <p className="small muted" style={{ marginTop: 0 }}>
-          Minutes before each deadline. Players who have not picked get every reminder; the final call
-          goes to everyone.
+          The default every league starts on, and keeps following unless its own admin changes it
+          under Manage → Announcements. One reminder, to players who have not picked; the final
+          call goes to everyone.
         </p>
         <label className="field">
-          Reminder offsets (minutes, comma separated)
-          <input
-            value={draft.reminderOffsetsMinutes.join(', ')}
+          Remind players who have not picked
+          <select
+            value={draft.reminderOffsetsMinutes[0] ?? 0}
             onChange={(event) => setDraft({
               ...draft,
-              reminderOffsetsMinutes: event.target.value.split(',')
-                .map((value) => Number(value.trim())).filter((value) => Number.isFinite(value) && value > 0),
+              reminderOffsetsMinutes: Number(event.target.value) ? [Number(event.target.value)] : [],
             })}
-          />
+          >
+            {REMINDER_CHOICES.map(([minutes, label]) => (
+              <option key={minutes} value={minutes}>{label}</option>
+            ))}
+          </select>
         </label>
-        <div className="tiny dim" style={{ marginTop: -4, marginBottom: 10 }}>
-          {draft.reminderOffsetsMinutes.map((minutes) => describeOffset(minutes)).join(' · ') || 'none'}
-        </div>
-        <label className="field">
-          Final call to everyone (minutes before, blank for none)
-          <input
-            value={draft.finalCallOffsetMinutes ?? ''}
+        <label className="field" style={{ marginTop: 12 }}>
+          Final call, to everyone
+          <select
+            value={draft.finalCallOffsetMinutes ?? 0}
             onChange={(event) => setDraft({
               ...draft,
-              finalCallOffsetMinutes: event.target.value === '' ? null : Number(event.target.value),
+              finalCallOffsetMinutes: Number(event.target.value) || null,
             })}
-          />
+          >
+            {FINAL_CALL_CHOICES.map(([minutes, label]) => (
+              <option key={minutes} value={minutes}>{label}</option>
+            ))}
+          </select>
         </label>
 
         <div className="stack" style={{ marginTop: 12 }}>
@@ -718,12 +738,6 @@ function NotificationsSection({ setToast, setError }) {
       <OutboxCard />
     </div>
   );
-}
-
-function describeOffset(minutes) {
-  if (minutes % 1440 === 0) return `${minutes / 1440}d`;
-  if (minutes % 60 === 0) return `${minutes / 60}h`;
-  return `${minutes}m`;
 }
 
 const KIND_LABEL = {

@@ -597,7 +597,8 @@ leaguesRouter.post('/:leagueId/lock', requireLeagueAdmin, wrap(async (req, res) 
 leaguesRouter.patch('/:leagueId/reminders', requireLeagueAdmin, wrap(async (req, res) => {
   const body = parse(z.object({
     // null on either means "follow the platform default from now on".
-    offsets: z.array(z.number().int().min(5).max(20_160)).max(6).nullable().optional(),
+    // One reminder at most; an empty array means none at all.
+    offsets: z.array(z.number().int().min(5).max(20_160)).max(1).nullable().optional(),
     finalCallOffset: z.number().int().min(0).max(1440).nullable().optional(),
   }), req.body);
 

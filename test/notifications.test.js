@@ -32,9 +32,11 @@ function makeUser(name, { email = true, phone = false } = {}) {
   return get('SELECT * FROM users WHERE id = ?', Number(result.lastInsertRowid));
 }
 
-test('deadline reminders follow the offsets the super admin sets', () => {
+test('deadline reminders follow the offset the super admin sets', () => {
   setSetting('notifications', {
     enabled: true,
+    // Several stored, from when more than one was allowed: the earliest wins
+    // and the rest are dropped, rather than three landing on a player.
     reminderOffsetsMinutes: [2880, 60],
     finalCallOffsetMinutes: null,
     resultNotices: true,
@@ -52,19 +54,19 @@ test('deadline reminders follow the offsets the super admin sets', () => {
 
   notifications.queueDeadlineReminders();
   const queued = all('SELECT * FROM notifications WHERE user_id = ? ORDER BY scheduled_for', player.id);
-  assert.equal(queued.length, 2, 'one reminder per configured offset');
+  assert.equal(queued.length, 1, 'one reminder, however many are stored');
 
   const deadline = new Date(leagueContext(league).entryDeadline).getTime();
   const offsets = queued
     .map((row) => Math.round((deadline - new Date(row.scheduled_for).getTime()) / 60_000))
     .sort((a, b) => b - a);
-  assert.deepEqual(offsets, [2880, 60]);
+  assert.deepEqual(offsets, [2880], 'the earliest warning, not the latest');
   assert.match(queued[0].subject, /opening picks \(rounds 1, 2, 3\)/i,
     'before kick off the whole opening block is chased, not just round 1');
 
   // Running again must not duplicate them.
   notifications.queueDeadlineReminders();
-  assert.equal(all('SELECT * FROM notifications WHERE user_id = ?', player.id).length, 2);
+  assert.equal(all('SELECT * FROM notifications WHERE user_id = ?', player.id).length, 1);
 });
 
 test('a league with no opening block just chases the round coming up', () => {

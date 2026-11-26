@@ -488,7 +488,8 @@ adminRouter.put('/settings/notifications', wrap(async (req, res) => {
   const body = parse(
     z.object({
       enabled: z.boolean().optional(),
-      reminderOffsetsMinutes: z.array(z.number().int().min(5).max(20160)).max(6).optional(),
+      // At most one: see reminderPlanFor.
+      reminderOffsetsMinutes: z.array(z.number().int().min(5).max(20160)).max(1).optional(),
       finalCallOffsetMinutes: z.number().int().min(5).max(1440).nullable().optional(),
       resultNotices: z.boolean().optional(),
       channels: z.object({ email: z.boolean().optional(), sms: z.boolean().optional() }).optional(),
