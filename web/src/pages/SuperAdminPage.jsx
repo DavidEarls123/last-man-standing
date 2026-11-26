@@ -340,6 +340,7 @@ function PeopleSection({ setToast, setError }) {
   const { data, loading, reload } = useAsync(() => api.get(`/api/admin/users?q=${encodeURIComponent(query)}`), [query]);
   const [form, setForm] = useState({ displayName: '', email: '', phone: '' });
   const [created, setCreated] = useState(null);
+  const [reset, setReset] = useState(null);
 
   const act = (action) => async (event) => {
     event?.preventDefault();
@@ -354,16 +355,6 @@ function PeopleSection({ setToast, setError }) {
 
   return (
     <div className="stack">
-      {created?.temporaryPassword && (
-        <Alert tone="ok">
-          <SecretValue
-            label={`Temporary password for ${created.user.displayName}`}
-            value={created.temporaryPassword}
-            note="Shown once. Send it to them however you normally would — they can change it under Account."
-          />
-        </Alert>
-      )}
-
       <Card title="Create an account">
         <form className="stack" onSubmit={act(async () => {
           const result = await api.post('/api/admin/users', {
@@ -391,6 +382,15 @@ function PeopleSection({ setToast, setError }) {
           </label>
           <button className="btn-primary" type="submit">Create account</button>
         </form>
+        {created?.temporaryPassword && (
+          <Alert tone="ok">
+            <SecretValue
+              label={`Temporary password for ${created.user.displayName}`}
+              value={created.temporaryPassword}
+              note="Shown once. Send it to them however you normally would — they can change it under Account."
+            />
+          </Alert>
+        )}
         <p className="tiny dim" style={{ marginBottom: 0 }}>
           Only needed for somebody who has not signed up. To hand a league to someone who already
           has an account, go straight to Leagues and search for them.
@@ -402,7 +402,7 @@ function PeopleSection({ setToast, setError }) {
         {loading && <Spinner />}
         <div className="list" style={{ marginTop: 10 }}>
           {data?.users.map((user) => (
-            <div key={user.id} className="list-item">
+            <div key={user.id} className="list-item" style={{ alignItems: 'flex-start', flexWrap: 'wrap' }}>
               <div className="grow">
                 <div className="strong">
                   {user.displayName}
@@ -416,7 +416,10 @@ function PeopleSection({ setToast, setError }) {
               </div>
               <button className="btn-sm btn-ghost" type="button" onClick={act(async () => {
                 const result = await api.patch(`/api/admin/users/${user.id}`, { resetPassword: true });
-                setCreated({ user, temporaryPassword: result.temporaryPassword });
+                // Beside their name, not at the top of the page: with a long
+                // list you would otherwise reset someone halfway down and have
+                // to scroll away from them to read what it gave you.
+                setReset({ userId: user.id, password: result.temporaryPassword });
                 setToast('Password reset');
               })}>Reset password</button>
               {!user.isSuperAdmin && (
@@ -426,6 +429,19 @@ function PeopleSection({ setToast, setError }) {
                   });
                   setToast(user.status === 'active' ? 'Account suspended' : 'Account restored');
                 })}>{user.status === 'active' ? 'Suspend' : 'Restore'}</button>
+              )}
+
+              {reset?.userId === user.id && (
+                <div style={{ flex: '1 1 100%', marginTop: 8 }}>
+                  <Alert tone="ok">
+                    <SecretValue
+                      label={`New password for ${user.displayName}`}
+                      value={reset.password}
+                      note="Shown once. They can change it under Account once they are in."
+                    />
+                  </Alert>
+                  <button className="btn-ghost btn-sm" type="button" onClick={() => setReset(null)}>Done</button>
+                </div>
               )}
             </div>
           ))}
