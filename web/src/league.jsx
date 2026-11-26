@@ -42,11 +42,14 @@ export function LeagueProvider({ leagueId, children }) {
   // out, so stepping back to the league list clears the crumb with it.
   const { setActive } = useActiveLeague();
   const name = state.data?.league?.name;
+  // The role travels with it: what somebody is depends on which league they
+  // are standing in, not on the account alone.
+  const role = state.data?.league?.role;
   useEffect(() => {
     if (!name) return undefined;
-    setActive({ id: leagueId, name });
+    setActive({ id: leagueId, name, role });
     return () => setActive(null);
-  }, [leagueId, name, setActive]);
+  }, [leagueId, name, role, setActive]);
 
   if (state.loading && !state.data) return <div className="content"><Spinner /></div>;
   if (!state.data) return <div className="content"><Alert tone="error">{state.error}</Alert></div>;

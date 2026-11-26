@@ -53,6 +53,7 @@ function TopBar() {
           <div className="topbar-spacer" />
           {user && (
             <>
+              <RoleBadge />
               {user.isSuperAdmin && (
                 <NavLink to="/admin" className="btn btn-sm btn-ghost">Platform</NavLink>
               )}
@@ -97,6 +98,28 @@ function TopBar() {
       </nav>
     </div>
   );
+}
+
+/**
+ * Which of the three you are, right now, said plainly.
+ *
+ * It depends on where you are standing, not on the account alone: the same
+ * person runs one league and plays in another. Three colours chosen to stay
+ * three colours under red-green and blue-yellow colour blindness, and all
+ * three sit clear of the pitch green behind them.
+ */
+function RoleBadge() {
+  const { user } = useAuth();
+  const { active } = useActiveLeague();
+  if (!user) return null;
+
+  const [label, tone] = user.isSuperAdmin
+    ? ['Platform Admin', 'platform']
+    : (active?.role === 'admin' || (!active && user.runsALeague))
+      ? ['League Admin', 'league']
+      : ['Player', 'player'];
+
+  return <span className={`rolebadge role-${tone}`}>{label}</span>;
 }
 
 /**

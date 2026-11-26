@@ -1405,3 +1405,28 @@ button:focus:not(:focus-visible) { outline: none; }
 .guide-steps { margin: 14px 0 18px; padding-left: 20px; }
 .guide-steps li { margin-bottom: 11px; }
 .guide-steps li::marker { font-weight: 800; color: var(--brand); }
+
+/* ---------------------------------------------------------- role badge -- */
+
+/* Which of the three accounts you are signed in as. Solid fills with dark
+   text: three windows side by side should be telling apart at a glance, from
+   across a desk, before anybody reads a word. */
+.rolebadge {
+  flex: none;
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #14251c;
+  white-space: nowrap;
+}
+.role-platform { background: #ffd24a; }   /* amber */
+.role-league   { background: #6fb7ff; }   /* sky */
+.role-player   { background: #ffffff; }   /* chalk */
+
+/* On a phone the bar is full; the first word still says which is which. */
+@media (max-width: 560px) {
+  .rolebadge { padding: 4px 8px; font-size: 0.64rem; }
+}

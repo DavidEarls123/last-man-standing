@@ -25,6 +25,9 @@ export const publicUser = (user) => ({
   email: user.email,
   phone: user.phone,
   isSuperAdmin: Boolean(user.is_super_admin),
+  // Whether they run any league at all, so the bar can say what somebody is
+  // before they have opened one of them.
+  runsALeague: Boolean(get('SELECT 1 FROM leagues WHERE admin_user_id = ?', user.id)),
   totpEnabled: Boolean(user.totp_enabled),
   notifyEmail: Boolean(user.notify_email),
   notifySms: Boolean(user.notify_sms),
