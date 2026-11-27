@@ -120,7 +120,19 @@ leaguesRouter.get('/', requireAuth, wrap(async (req, res) => {
         ? 'super_admin'
         : league.admin_user_id === req.user.id ? 'admin' : entry ? 'player' : 'guest';
       const overview = leagueOverview(league);
-      return { ...summarise(league, context, entry, role), totalEntries: overview.totalEntries, active: overview.active };
+      // Who runs it, for the platform admin's directory — searching by the
+      // admin's name or email is the whole point of it, and it cannot match
+      // what it was never sent. Players are not shown it: whose league it is
+      // does not entitle everyone in it to their email address.
+      const admin = req.user.is_super_admin && league.admin_user_id
+        ? get('SELECT display_name, email FROM users WHERE id = ?', league.admin_user_id)
+        : null;
+      return {
+        ...summarise(league, context, entry, role),
+        totalEntries: overview.totalEntries,
+        active: overview.active,
+        admin: admin ? { name: admin.display_name, email: admin.email } : null,
+      };
     }),
   });
 }));

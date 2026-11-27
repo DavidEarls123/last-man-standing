@@ -4,6 +4,7 @@ import { api } from '../api.js';
 import { Alert, Card, CopyButton, Empty, SecretValue, Spinner, Stat, Toast, useAsync } from '../components/ui.jsx';
 import PersonPicker from '../components/PersonPicker.jsx';
 import ReminderRule from '../components/ReminderRule.jsx';
+import LeagueList from '../components/LeagueTable.jsx';
 import { formatShort } from '../lib/format.js';
 import Logo from '../components/Logo.jsx';
 import { usePlatform } from '../platform.jsx';
@@ -116,7 +117,7 @@ function OverviewSection({ setToast, setError }) {
         </Card>
       )}
 
-      <LeagueList leagues={data.leagues} search={search} setSearch={setSearch} compact />
+      <LeagueList leagues={data.leagues} search={search} setSearch={setSearch} />
     </div>
   );
 }
@@ -197,89 +198,13 @@ function LeaguesSection({ setToast, setError }) {
         loading={overview.loading}
         search={search}
         setSearch={setSearch}
-        onChange={overview.reload}
-        setToast={setToast}
-        setError={setError}
-      />
-    </div>
-  );
-}
-
-/**
- * Every league, findable. A platform running one club is a list; a platform
- * running two hundred is a haystack, so this filters on anything you would
- * actually remember — the league's name, who runs it, its join code.
- */
-function LeagueList({ leagues, loading, search, setSearch, onChange, setToast, setError, compact = false }) {
-  const needle = search.trim().toLowerCase();
-  const matching = needle
-    ? leagues.filter((league) => [
-        league.name, league.admin?.name, league.admin?.email, league.joinCode, league.status,
-      ].some((field) => String(field ?? '').toLowerCase().includes(needle)))
-    : leagues;
-  // Two hundred leagues is not something anybody scrolls through. Show a
-  // screenful and let the search do the finding.
-  const PAGE = 25;
-  const shown = matching.slice(0, PAGE);
-  const hidden = matching.length - shown.length;
-
-  return (
-    <Card title={`Leagues (${leagues.length})`}>
-      <div className="row" style={{ marginBottom: 10 }}>
-        <input
-          className="grow"
-          placeholder="Search league, admin name, email or join code"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-        />
-        {needle && (
-          <button className="btn-ghost btn-sm" type="button" onClick={() => setSearch('')}>Clear</button>
+        renderRow={(league) => (
+          <LeagueRow
+            key={league.id} league={league} onChange={overview.reload}
+            setToast={setToast} setError={setError}
+          />
         )}
-      </div>
-
-      {loading && <Spinner />}
-      {!loading && leagues.length === 0 && <Empty>No leagues yet — hand one to an admin above.</Empty>}
-      {!loading && leagues.length > 0 && matching.length === 0 && (
-        <Empty>Nothing matches “{search}”.</Empty>
-      )}
-      {matching.length > 0 && (needle || hidden > 0) && (
-        <p className="tiny dim" style={{ marginTop: 0 }}>
-          Showing {shown.length} of {needle ? `${matching.length} matching` : leagues.length}
-          {hidden > 0 && ' — search by league, admin name, email or join code to narrow it down'}
-        </p>
-      )}
-
-      <div className="list">
-        {shown.map((league) => (compact
-          ? <LeagueLine key={league.id} league={league} />
-          : <LeagueRow
-              key={league.id} league={league} onChange={onChange}
-              setToast={setToast} setError={setError}
-            />
-        ))}
-      </div>
-    </Card>
-  );
-}
-
-/** The read-only shape, for the overview: who, what state, and a way in. */
-function LeagueLine({ league }) {
-  return (
-    <div className="list-item">
-      <div className="grow">
-        <Link className="strong" to={`/leagues/${league.id}`}>{league.name}</Link>
-        <div className="tiny muted">
-          GW{league.startGameweek} · {league.active}/{league.entries} still in ·{' '}
-          {league.admin ? league.admin.name : <span className="dim">no admin</span>}
-          {league.launched
-            ? <> · code <span className="mono">{league.joinCode}</span></>
-            : ' · draft'}
-        </div>
-      </div>
-      <span className={`badge ${league.status === 'completed' ? 'badge-gold' : 'badge-in'}`}>
-        {league.status}
-      </span>
-      <Link className="btn-ghost btn-sm" to={`/leagues/${league.id}/admin`}>Manage</Link>
+      />
     </div>
   );
 }

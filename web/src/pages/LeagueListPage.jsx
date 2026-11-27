@@ -4,6 +4,7 @@ import { api } from '../api.js';
 import { Alert, Bar, Card, Countdown, Empty, Spinner, useAsync } from '../components/ui.jsx';
 import LeagueCrest from '../components/LeagueCrest.jsx';
 import { useAuth } from '../auth.jsx';
+import LeagueList from '../components/LeagueTable.jsx';
 
 export default function LeagueListPage() {
   const navigate = useNavigate();
@@ -17,6 +18,7 @@ export default function LeagueListPage() {
   const [joining, setJoining] = useState(false);
   const [joinError, setJoinError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [search, setSearch] = useState('');
 
   async function join(event) {
     event.preventDefault();
@@ -30,6 +32,29 @@ export default function LeagueListPage() {
     } finally {
       setBusy(false);
     }
+  }
+
+  // The platform admin is shown every league on the platform, which as tiles
+  // with crests is a wall of them and no way to find one. They are not an
+  // entrant in any of these; it is a directory, so it looks like one.
+  if (user?.isSuperAdmin) {
+    if (loading) return <Spinner />;
+    if (error) return <Alert tone="error">{error}</Alert>;
+    return (
+      <div className="stack">
+        <p className="small muted" style={{ margin: 0 }}>
+          Every league on the platform. You are not entered in any of them — open one to run it on
+          its admin&rsquo;s behalf.
+        </p>
+        <LeagueList
+          leagues={data?.leagues ?? []}
+          loading={loading}
+          search={search}
+          setSearch={setSearch}
+          title="All leagues"
+        />
+      </div>
+    );
   }
 
   return (

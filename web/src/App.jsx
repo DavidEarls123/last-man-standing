@@ -55,7 +55,13 @@ function TopBar() {
             <>
               <RoleBadge />
               {user.isSuperAdmin && (
-                <NavLink to="/admin" className="btn btn-sm btn-ghost">Platform</NavLink>
+                // "Platform" said nothing the badge beside it was not already
+                // saying. This is a door, so it is named after the room.
+                <NavLink
+                  to="/admin"
+                  className="btn btn-sm btn-ghost"
+                  title="Platform administration: leagues, people, results, notifications and settings"
+                >Admin</NavLink>
               )}
               <InboxButton />
               <NavLink to="/account" className="btn btn-sm btn-ghost desktop-only">Account</NavLink>
