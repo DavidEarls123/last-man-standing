@@ -132,6 +132,16 @@ export function joinLeague(league, userId, { force = false } = {}) {
   const existing = getEntry(league.id, userId);
   if (existing) return existing;
 
+  // The platform admin can see every pick in every league and settle rounds by
+  // hand. Playing in one would make them a competitor with the referee's
+  // whistle, which no entrant should have to take on trust. Not even `force`
+  // waives it: there is no version of this that is a convenience.
+  const joiner = get('SELECT is_super_admin FROM users WHERE id = ?', userId);
+  if (joiner?.is_super_admin) {
+    throw conflict('The platform admin cannot enter a league — you can see and change every '
+      + 'entry in it. Use a separate account to play.');
+  }
+
   const context = leagueContext(league);
   if (!league.launched_at && !force) {
     throw conflict('This league has not been launched yet — its admin is still setting it up');

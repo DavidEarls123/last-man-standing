@@ -48,6 +48,19 @@ ensureColumn('leagues', 'admin_guide_seen_at', 'TEXT');
 // rather than freezing a copy of it at the moment it was created.
 ensureColumn('leagues', 'reminder_offsets', 'TEXT');
 ensureColumn('leagues', 'final_call_offset', 'INTEGER');
+// Reminders grew a wall clock time, which a number of minutes cannot express:
+// "the day before at six" is a different instant each week. The rule replaces
+// the offsets column; leagues that set one before are carried across.
+ensureColumn('leagues', 'reminder_rule', 'TEXT');
+db.exec(`
+  UPDATE leagues
+     SET reminder_rule = CASE
+       WHEN reminder_offsets = '[]' THEN '{"kind":"none"}'
+       ELSE '{"kind":"offset","minutes":' ||
+            CAST(CAST(replace(replace(reminder_offsets, '[', ''), ']', '') AS INTEGER) AS TEXT) || '}'
+     END
+   WHERE reminder_rule IS NULL AND reminder_offsets IS NOT NULL
+`);
 // Leagues that predate the launch step are already out in the world: anyone has
 // joined, or the admin locked the setup. Treat those as launched so they keep
 // working rather than locking their own entrants out.

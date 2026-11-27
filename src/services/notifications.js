@@ -1,14 +1,15 @@
 import { all, get, run, getSetting } from '../db/index.js';
 import { config } from '../config.js';
-import { humaniseDuration, nowIso } from '../lib/time.js';
+import { daysBeforeAt, humaniseDuration, nowIso } from '../lib/time.js';
 import { leagueContext } from './leagues.js';
 import { outstandingOpeningRounds } from '../domain/rules.js';
 
 export const NOTIFICATION_DEFAULTS = Object.freeze({
   enabled: true,
   // When to nudge entrants who have not picked yet. One reminder: more than
-  // that and people stop reading them.
-  reminderOffsetsMinutes: [1440],
+  // that and people stop reading them. A day-based rule carries a wall clock
+  // time, because "the day before" means an evening, not 1440 minutes.
+  reminderRule: { kind: 'days', days: 1, time: '18:00', timeZone: 'Europe/London' },
   // Also nudge everyone (not just non-pickers) at this offset. null disables.
   finalCallOffsetMinutes: 60,
   resultNotices: true,
@@ -70,19 +71,11 @@ function enqueue({ user, league, kind, dedupeKey, subject, body, scheduledFor, s
  */
 export function reminderPlanFor(league, settings = notificationSettings()) {
   let own = null;
-  if (league.reminder_offsets) {
-    try {
-      const parsed = JSON.parse(league.reminder_offsets);
-      if (Array.isArray(parsed)) own = parsed.filter((value) => Number.isFinite(value) && value > 0);
-    } catch { own = null; }
+  if (league.reminder_rule) {
+    try { own = normaliseRule(JSON.parse(league.reminder_rule)); } catch { own = null; }
   }
-  // One reminder, whatever is stored. Enforced here rather than only in the
-  // forms, so an older setting from when several were allowed — or anything
-  // written straight to the database — cannot quietly send three.
-  const chosen = (own ?? settings.reminderOffsetsMinutes)
-    .slice().sort((a, b) => b - a).slice(0, 1);
   return {
-    offsets: chosen,
+    rule: own ?? normaliseRule(settings.reminderRule),
     // `final_call_offset` of 0 is a deliberate "no final call", which is a
     // different thing from NULL meaning "ask the platform".
     finalCall: league.final_call_offset === null || league.final_call_offset === undefined
@@ -90,6 +83,35 @@ export function reminderPlanFor(league, settings = notificationSettings()) {
       : (league.final_call_offset || null),
     custom: own !== null || (league.final_call_offset !== null && league.final_call_offset !== undefined),
   };
+}
+
+/** Anything unrecognised becomes "no reminder" rather than a crash at send time. */
+export function normaliseRule(rule) {
+  if (!rule || typeof rule !== 'object') return { kind: 'none' };
+  if (rule.kind === 'days') {
+    const days = Number(rule.days);
+    if (![1, 2, 3].includes(days)) return { kind: 'none' };
+    if (!/^\d{2}:\d{2}$/.test(String(rule.time ?? ''))) return { kind: 'none' };
+    return {
+      kind: 'days', days, time: rule.time,
+      timeZone: String(rule.timeZone || 'Europe/London'),
+    };
+  }
+  if (rule.kind === 'offset') {
+    const minutes = Number(rule.minutes);
+    return Number.isFinite(minutes) && minutes > 0 ? { kind: 'offset', minutes } : { kind: 'none' };
+  }
+  return { kind: 'none' };
+}
+
+/** When a rule fires for a given deadline, or null if it does not. */
+export function reminderSendAt(rule, deadlineIso) {
+  const normalised = normaliseRule(rule);
+  if (normalised.kind === 'none') return null;
+  if (normalised.kind === 'offset') {
+    return new Date(deadlineIso).getTime() - normalised.minutes * 60_000;
+  }
+  return daysBeforeAt(deadlineIso, normalised.days, normalised.time, normalised.timeZone);
 }
 
 export function queueDeadlineReminders() {
@@ -107,13 +129,21 @@ export function queueDeadlineReminders() {
     const deadlineMs = new Date(roundInfo.deadline).getTime();
 
     const plan = reminderPlanFor(league, settings);
-    const offsets = [...plan.offsets];
-    if (plan.finalCall) offsets.push(plan.finalCall);
+    // At most two messages before any deadline: one reminder to whoever has
+    // not picked, one final call to everybody.
+    const sends = [];
+    const reminderAt = reminderSendAt(plan.rule, roundInfo.deadline);
+    if (reminderAt !== null) sends.push({ sendAt: reminderAt, finalCall: false });
+    if (plan.finalCall) {
+      sends.push({ sendAt: deadlineMs - plan.finalCall * 60_000, finalCall: true });
+    }
 
-    for (const offset of new Set(offsets)) {
-      const sendAt = deadlineMs - offset * 60_000;
-      if (sendAt < Date.now() - 30 * 60_000) continue; // too late to be useful
-      const finalCall = offset === plan.finalCall;
+    for (const { sendAt, finalCall } of sends) {
+      if (sendAt >= deadlineMs) continue;               // would arrive too late to act on
+      if (sendAt < Date.now() - 30 * 60_000) continue;  // already gone by
+      // How far ahead it lands, for the wording — a wall clock rule is not a
+      // fixed number of minutes, so this is measured rather than assumed.
+      const offset = Math.round((deadlineMs - sendAt) / 60_000);
 
       const entries = all(
         `SELECT e.*, u.id AS uid, u.email, u.phone, u.display_name, u.notify_email, u.notify_sms

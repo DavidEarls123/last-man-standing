@@ -21,6 +21,7 @@ import { createLocalProvider } from '../services/football/local.js';
 import { broadcastLive } from '../services/live.js';
 import { verifyAllLeagues } from '../services/verification.js';
 import { publicUser } from './auth.js';
+import { reminderRuleSchema } from './leagues.js';
 import { openChangeRequests, resolveChangeRequest } from '../services/changeRequests.js';
 
 export const adminRouter = express.Router();
@@ -488,8 +489,7 @@ adminRouter.put('/settings/notifications', wrap(async (req, res) => {
   const body = parse(
     z.object({
       enabled: z.boolean().optional(),
-      // At most one: see reminderPlanFor.
-      reminderOffsetsMinutes: z.array(z.number().int().min(5).max(20160)).max(1).optional(),
+      reminderRule: reminderRuleSchema.optional(),
       finalCallOffsetMinutes: z.number().int().min(5).max(1440).nullable().optional(),
       resultNotices: z.boolean().optional(),
       channels: z.object({ email: z.boolean().optional(), sms: z.boolean().optional() }).optional(),
@@ -500,8 +500,6 @@ adminRouter.put('/settings/notifications', wrap(async (req, res) => {
   const next = {
     ...current,
     ...body,
-    reminderOffsetsMinutes: (body.reminderOffsetsMinutes ?? current.reminderOffsetsMinutes)
-      .slice().sort((a, b) => b - a),
     channels: { ...current.channels, ...(body.channels || {}) },
   };
   setSetting('notifications', next);

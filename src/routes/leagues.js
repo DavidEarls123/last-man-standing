@@ -30,6 +30,24 @@ import {
 
 export const leaguesRouter = express.Router();
 
+/**
+ * One reminder, described either as a wall clock time on a named day or as a
+ * plain countdown. A time zone comes with the first, because "six in the
+ * evening" is meaningless without one.
+ */
+export const reminderRuleSchema = z.union([
+  z.object({ kind: z.literal('none') }),
+  z.object({ kind: z.literal('offset'), minutes: z.number().int().min(5).max(20_160) }),
+  z.object({
+    kind: z.literal('days'),
+    days: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+    time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use a time like 18:00'),
+    timeZone: z.string().trim().min(1).max(64).refine((zone) => {
+      try { new Intl.DateTimeFormat('en-US', { timeZone: zone }); return true; } catch { return false; }
+    }, 'Unknown time zone'),
+  }),
+]);
+
 /** Anonymity hides entrants from each other, never from the people running it. */
 const namesHidden = (league, role) =>
   Boolean(league.anonymous_entrants) && role !== 'admin' && role !== 'super_admin';
@@ -596,16 +614,14 @@ leaguesRouter.post('/:leagueId/lock', requireLeagueAdmin, wrap(async (req, res) 
  */
 leaguesRouter.patch('/:leagueId/reminders', requireLeagueAdmin, wrap(async (req, res) => {
   const body = parse(z.object({
-    // null on either means "follow the platform default from now on".
-    // One reminder at most; an empty array means none at all.
-    offsets: z.array(z.number().int().min(5).max(20_160)).max(1).nullable().optional(),
+    // null means "follow the platform default from now on".
+    rule: reminderRuleSchema.nullable().optional(),
     finalCallOffset: z.number().int().min(0).max(1440).nullable().optional(),
   }), req.body);
 
-  if (body.offsets !== undefined) {
-    run('UPDATE leagues SET reminder_offsets = ? WHERE id = ?',
-      body.offsets === null ? null : JSON.stringify([...new Set(body.offsets)].sort((a, b) => b - a)),
-      req.league.id);
+  if (body.rule !== undefined) {
+    run('UPDATE leagues SET reminder_rule = ? WHERE id = ?',
+      body.rule === null ? null : JSON.stringify(body.rule), req.league.id);
   }
   if (body.finalCallOffset !== undefined) {
     run('UPDATE leagues SET final_call_offset = ? WHERE id = ?', body.finalCallOffset, req.league.id);

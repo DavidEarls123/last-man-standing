@@ -3,9 +3,15 @@ import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api.js';
 import { Alert, Bar, Card, Countdown, Empty, Spinner, useAsync } from '../components/ui.jsx';
 import LeagueCrest from '../components/LeagueCrest.jsx';
+import { useAuth } from '../auth.jsx';
 
 export default function LeagueListPage() {
   const navigate = useNavigate();
+  const { user } = useAuth();
+  // The platform admin can see and change every entry, so they do not get to
+  // be an entrant. The server refuses it too; this is so the button is not
+  // sitting there inviting them to find that out.
+  const canJoin = !user?.isSuperAdmin;
   const { data, loading, error, reload } = useAsync(() => api.get('/api/leagues'));
   const [code, setCode] = useState('');
   const [joining, setJoining] = useState(false);
@@ -32,19 +38,25 @@ export default function LeagueListPage() {
           follows is simply the leagues in it. Joining is a button, because you
           do it once and then never again. */}
       <div className="list-toolbar">
-        <button
-          type="button"
-          className="btn-ghost btn-sm"
-          aria-expanded={joining}
-          onClick={() => { setJoining(!joining); setJoinError(''); }}
-        >
-          {joining ? 'Cancel' : '+ Join a league'}
-        </button>
+        {canJoin ? (
+          <button
+            type="button"
+            className="btn-ghost btn-sm"
+            aria-expanded={joining}
+            onClick={() => { setJoining(!joining); setJoinError(''); }}
+          >
+            {joining ? 'Cancel' : '+ Join a league'}
+          </button>
+        ) : (
+          <span className="tiny dim">
+            Every league is under Platform → Leagues. You cannot enter one yourself.
+          </span>
+        )}
         <div className="grow" />
         {data && <button className="btn-ghost btn-sm" onClick={reload}>Refresh</button>}
       </div>
 
-      {joining && (
+      {canJoin && joining && (
         <Card title="Join a league">
           <form className="row" onSubmit={join}>
             <input

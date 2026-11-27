@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { api } from '../api.js';
 import { Alert, Card, CopyButton, Empty, SecretValue, Spinner, Stat, Toast, useAsync } from '../components/ui.jsx';
 import PersonPicker from '../components/PersonPicker.jsx';
+import ReminderRule from '../components/ReminderRule.jsx';
 import { formatShort } from '../lib/format.js';
 import Logo from '../components/Logo.jsx';
 import { usePlatform } from '../platform.jsx';
@@ -211,18 +212,23 @@ function LeaguesSection({ setToast, setError }) {
  */
 function LeagueList({ leagues, loading, search, setSearch, onChange, setToast, setError, compact = false }) {
   const needle = search.trim().toLowerCase();
-  const shown = needle
+  const matching = needle
     ? leagues.filter((league) => [
         league.name, league.admin?.name, league.admin?.email, league.joinCode, league.status,
       ].some((field) => String(field ?? '').toLowerCase().includes(needle)))
     : leagues;
+  // Two hundred leagues is not something anybody scrolls through. Show a
+  // screenful and let the search do the finding.
+  const PAGE = 25;
+  const shown = matching.slice(0, PAGE);
+  const hidden = matching.length - shown.length;
 
   return (
     <Card title={`Leagues (${leagues.length})`}>
       <div className="row" style={{ marginBottom: 10 }}>
         <input
           className="grow"
-          placeholder="Search by league, admin or join code"
+          placeholder="Search league, admin name, email or join code"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
         />
@@ -233,12 +239,13 @@ function LeagueList({ leagues, loading, search, setSearch, onChange, setToast, s
 
       {loading && <Spinner />}
       {!loading && leagues.length === 0 && <Empty>No leagues yet — hand one to an admin above.</Empty>}
-      {!loading && leagues.length > 0 && shown.length === 0 && (
+      {!loading && leagues.length > 0 && matching.length === 0 && (
         <Empty>Nothing matches “{search}”.</Empty>
       )}
-      {needle && shown.length > 0 && (
+      {matching.length > 0 && (needle || hidden > 0) && (
         <p className="tiny dim" style={{ marginTop: 0 }}>
-          {shown.length} of {leagues.length}
+          Showing {shown.length} of {needle ? `${matching.length} matching` : leagues.length}
+          {hidden > 0 && ' — search by league, admin name, email or join code to narrow it down'}
         </p>
       )}
 
@@ -623,21 +630,6 @@ function ChecksSection() {
   );
 }
 
-const REMINDER_CHOICES = [
-  [4320, '3 days before'],
-  [2880, '2 days before'],
-  [1440, 'The day before'],
-  [720, '12 hours before'],
-  [120, '2 hours before'],
-  [0, 'No reminder'],
-];
-
-const FINAL_CALL_CHOICES = [
-  [60, '1 hour before'],
-  [30, '30 minutes before'],
-  [0, 'No final call'],
-];
-
 function NotificationsSection({ setToast, setError }) {
   const { data, loading, reload } = useAsync(() => api.get('/api/admin/settings'));
   const [draft, setDraft] = useState(null);
@@ -650,7 +642,7 @@ function NotificationsSection({ setToast, setError }) {
     try {
       await api.put('/api/admin/settings/notifications', {
         enabled: draft.enabled,
-        reminderOffsetsMinutes: draft.reminderOffsetsMinutes,
+        reminderRule: draft.reminderRule,
         finalCallOffsetMinutes: draft.finalCallOffsetMinutes,
         resultNotices: draft.resultNotices,
         channels: draft.channels,
@@ -670,34 +662,12 @@ function NotificationsSection({ setToast, setError }) {
           under Manage → Announcements. One reminder, to players who have not picked; the final
           call goes to everyone.
         </p>
-        <label className="field">
-          Remind players who have not picked
-          <select
-            value={draft.reminderOffsetsMinutes[0] ?? 0}
-            onChange={(event) => setDraft({
-              ...draft,
-              reminderOffsetsMinutes: Number(event.target.value) ? [Number(event.target.value)] : [],
-            })}
-          >
-            {REMINDER_CHOICES.map(([minutes, label]) => (
-              <option key={minutes} value={minutes}>{label}</option>
-            ))}
-          </select>
-        </label>
-        <label className="field" style={{ marginTop: 12 }}>
-          Final call, to everyone
-          <select
-            value={draft.finalCallOffsetMinutes ?? 0}
-            onChange={(event) => setDraft({
-              ...draft,
-              finalCallOffsetMinutes: Number(event.target.value) || null,
-            })}
-          >
-            {FINAL_CALL_CHOICES.map(([minutes, label]) => (
-              <option key={minutes} value={minutes}>{label}</option>
-            ))}
-          </select>
-        </label>
+        <ReminderRule
+          rule={draft.reminderRule ?? { kind: 'none' }}
+          onChange={(rule) => setDraft({ ...draft, reminderRule: rule })}
+          finalCall={draft.finalCallOffsetMinutes ?? 0}
+          onFinalCall={(minutes) => setDraft({ ...draft, finalCallOffsetMinutes: minutes || null })}
+        />
 
         <div className="stack" style={{ marginTop: 12 }}>
           <label className="checkbox">

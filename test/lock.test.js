@@ -174,3 +174,27 @@ test('there is nothing to ask for while the league is unlocked', async () => {
 });
 
 test.after(() => server.close());
+
+test('the platform admin cannot enter a league', async () => {
+  const code = get('SELECT join_code FROM leagues WHERE id = ?', leagueId).join_code;
+  const attempt = await boss('POST', '/api/leagues/join', { code });
+  assert.equal(attempt.status, 409);
+  assert.match(attempt.body.error.message, /cannot enter a league/i);
+  assert.equal(
+    get('SELECT COUNT(*) AS n FROM entries WHERE league_id = ?', leagueId).n, 0,
+    'no entry was created',
+  );
+});
+
+test('an ordinary player still can', async () => {
+  const player = client();
+  run(
+    `INSERT INTO users (email, display_name, password_hash, created_at)
+     VALUES ('keen@example.com', 'Keen Player', ?, datetime('now'))`,
+    await hashPassword(ADMIN_PASSWORD),
+  );
+  await player('POST', '/api/auth/login', { identifier: 'keen@example.com', password: ADMIN_PASSWORD });
+  const code = get('SELECT join_code FROM leagues WHERE id = ?', leagueId).join_code;
+  const joined = await player('POST', '/api/leagues/join', { code });
+  assert.equal(joined.status, 201);
+});

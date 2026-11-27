@@ -230,9 +230,16 @@ Automatic messages are timed per league, under **Manage → Announcements → Wh
 reminders go out**. A league that sets nothing follows the platform defaults
 and keeps following them, including later changes — it does not freeze a copy
 at the moment it was created. Reminders go to whoever has not picked; the final
-call goes to everybody — one of each, because a player who gets three
-reminders a week stops reading them. Saving replans the round already in play,
-so a change made today is felt this week.
+call goes to everybody — never more than those two before one deadline,
+because a player who gets four messages a week stops reading them.
+
+A day-based reminder carries a wall clock time ("the day before, at 18:00") in
+a named zone, not a number of minutes: a fixed offset lands at a different hour
+every week and would slip by an hour across a clock change. The zone is taken
+from the admin's browser the first time they save, and shown so nobody has to
+guess whose six o'clock is meant. A reminder that would fall at or after its
+own deadline is simply not sent. Saving replans the round already in play, so a
+change made today is felt this week.
 
 Timing is deliberately outside the setup that locks at launch: how much a group
 wants to be nagged is housekeeping, not a rule of the competition. Switching
